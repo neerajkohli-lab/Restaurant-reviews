@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Restaurant reviews</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17110f);--ink:light-dark(#1d1716,#f4ece8);--mute:light-dark(#6b5f5b,#b9aca6);--red:#b3202a;--mus:#f2b705;--card:light-dark(#fbf4f1,#241a17);--line:light-dark(#ead9d3,#3a2c28);--pos:light-dark(#1f7a4d,#5cc98f);--neg:light-dark(#b3202a,#ff7a80);--mid:light-dark(#8a6d00,#f2c94c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif}
+h1,h2{font-family:"Archivo Black",Archivo,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+button,input,textarea{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--mus);outline-offset:2px}
+header{background:var(--red);color:#fff;padding:34px 0 30px}
+header h1{font-size:clamp(32px,6vw,50px)}
+header p{margin:10px 0 0;max-width:60ch;opacity:.92}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:28px 0}
+.panel h2{font-size:24px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:0 0 6px}
+input,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+textarea{min-height:140px;resize:vertical}
+.field{margin-bottom:14px}
+.btn{background:var(--red);color:#fff;border:0;border-radius:10px;padding:12px 22px;min-height:44px;font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.msg{margin:12px 0 0;color:var(--mute);min-height:1.5em}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.big div{border-radius:12px;padding:14px;background:var(--bg);border:1px solid var(--line)}
+.big b{display:block;font:44px/1 "Archivo Black",sans-serif}
+.big span{color:var(--mute);font-size:14px}
+.pos b{color:var(--pos)}.neg b{color:var(--neg)}.mid b{color:var(--mid)}
+.bar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}
+.bar i{display:block;height:100%}
+.note{font-size:14px;color:var(--mute);margin:12px 0 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}
+.tabs button{min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rv{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:8px minmax(0,1fr);gap:14px}
+.rv .tag{border-radius:4px}
+.rv .top{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.rv .who{font-weight:600}
+.rv .lab{font-size:14px;font-weight:600}
+.rv .when{color:var(--mute);font-size:14px}
+.rv p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.demo{background:var(--mus);color:#1d1716;padding:8px 0;font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="demo" id="demo" hidden><div class="wrap">Demo mode: reviews are only saved in this browser. Add your Google Sheet link (see README) to collect reviews from everyone.</div></div>
+<header><div class="wrap">
+  <h1 id="title">How was your meal?</h1>
+  <p>Tell us what you liked and what we could do better.</p>
+</div></header>
+
+<main class="wrap">
+  <!-- Customer view -->
+  <section class="panel" id="guest">
+    <h2>Write a review</h2>
+    <form id="form">
+      <div class="field"><label for="name">Your name (optional)</label><input id="name" maxlength="60" autocomplete="name"></div>
+      <div class="field"><label for="text">Your review</label><textarea id="text" maxlength="2000" required placeholder="What did you eat? How was the service?"></textarea></div>
+      <button class="btn" id="send" type="submit">Post review</button>
+      <p class="msg" id="msg" role="status"></p>
+    </form>
+  </section>
+
+  <!-- Owner view: open the page with #owner at the end of the address -->
+  <section class="panel" id="owner" hidden>
+    <h2>Review tally</h2>
+    <div class="big">
+      <div class="pos"><b id="nPos">–</b><span>Positive</span></div>
+      <div class="neg"><b id="nNeg">–</b><span>Negative</span></div>
+      <div class="mid"><b id="nMid">–</b><span>Mixed / unclear</span></div>
+    </div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <p class="note" id="sum">Loading reviews…</p>
+    <p class="note" id="ai">Loading the review reader…</p>
+    <button class="btn alt" id="refresh" type="button">Refresh</button>
+    <div class="tabs" id="tabs"></div>
+    <div id="rows"></div>
+  </section>
+</main>
+
+<script type="module">
+// ================= SETTINGS =================
+// Paste the Web App URL from Google Apps Script here (see README.md).
+// Leave empty to try the page in demo mode (saves only in your browser).
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbyLXcQhSqrpM5JPHoib6pDAYmmvP8qTWL7b-46AoVbU-20HKVGAc6aXp_zDdLbVikEa/exec";
+const RESTAURANT_NAME = "";            // e.g. "Spice Garden" – shown in the header
+const MIXED_BELOW = 0.80;              // confidence under this counts as "Mixed / unclear"
+// ============================================
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+if (RESTAURANT_NAME) $("#title").textContent = `How was your meal at ${RESTAURANT_NAME}?`;
+if (!SHEET_URL) $("#demo").hidden = false;
+
+// ---------- storage ----------
+const LS = "reviews-demo";
+async function saveReview(r) {
+  if (!SHEET_URL) {
+    const all = JSON.parse(localStorage.getItem(LS) || "[]"); all.push(r);
+    localStorage.setItem(LS, JSON.stringify(all)); return;
+  }
+  // text/plain avoids a CORS preflight, which Apps Script does not answer
+  const res = await fetch(SHEET_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(r) });
+  if (!res.ok) throw new Error("save failed");
+}
+async function loadReviews() {
+  if (!SHEET_URL) return JSON.parse(localStorage.getItem(LS) || "[]");
+  const res = await fetch(SHEET_URL + "?t=" + Date.now());
+  if (!res.ok) throw new Error("load failed");
+  return await res.json();
+}
+
+// ---------- customer form ----------
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("#text").value.trim(); if (!text) return;
+  $("#send").disabled = true; $("#msg").textContent = "Posting…";
+  try {
+    await saveReview({ name: $("#name").value.trim(), text, at: new Date().toISOString() });
+    $("#form").reset();
+    $("#msg").textContent = "Thank you! Your review has been posted.";
+  } catch { $("#msg").textContent = "Sorry, something went wrong. Please try again."; }
+  $("#send").disabled = false;
+});
+
+// ---------- owner view ----------
+const isOwner = () => location.hash === "#owner";
+function route() { $("#owner").hidden = !isOwner(); $("#guest").hidden = isOwner(); if (isOwner()) refresh(); }
+addEventListener("hashchange", route);
+
+// Sentiment: a small AI model that runs inside the browser (no account, no cost).
+// It downloads once (~65 MB) on the owner's device, then is cached.
+// Until it is ready, or if it can't load, a simple word list is used instead.
+let model = null;
+const modelReady = (async () => {
+  try {
+    const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2");
+    env.allowLocalModels = false;
+    model = await pipeline("sentiment-analysis", "Xenova/distilbert-base-uncased-finetuned-sst-2-english");
+    $("#ai").textContent = "Each review is read by an AI model that runs in your browser.";
+  } catch (err) {
+    console.warn(err);
+    $("#ai").textContent = "AI model could not load; using a simple word list instead (less accurate).";
+  }
+})();
+
+const POS = "good great excellent amazing awesome delicious tasty love loved lovely fantastic friendly fresh perfect best wonderful nice recommend outstanding superb yummy flavorful attentive fast clean enjoyed favorite beautiful".split(" ");
+const NEG = "bad terrible awful horrible disgusting cold slow rude bland worst dirty overpriced stale salty burnt raw disappointing disappointed poor mediocre never waited greasy soggy gross wrong sick unfriendly".split(" ");
+function wordList(text) {
+  const w = text.toLowerCase().match(/[a-z']+/g) || [];
+  let s = 0;
+  w.forEach((x, i) => { const neg = /^(not|no|never|wasn't|isn't|didn't)$/.test(w[i - 1] || ""); if (POS.includes(x)) s += neg ? -1 : 1; if (NEG.includes(x)) s += neg ? 1 : -1; });
+  return s > 0 ? { label: "pos", score: 0.8 } : s < 0 ? { label: "neg", score: 0.8 } : { label: "mid", score: 0 };
+}
+async function classify(text) {
+  if (!model) return wordList(text);
+  const [out] = await model(text.slice(0, 2000), { truncation: true });
+  if (out.score < MIXED_BELOW) return { label: "mid", score: out.score };
+  return { label: out.label === "POSITIVE" ? "pos" : "neg", score: out.score };
+}
+
+let reviews = [], filter = "all";
+const col = { pos: "var(--pos)", neg: "var(--neg)", mid: "var(--mid)" };
+const names = { pos: "Positive", neg: "Negative", mid: "Mixed / unclear" };
+
+async function refresh() {
+  $("#sum").textContent = "Loading reviews…";
+  try {
+    const raw = await loadReviews();
+    await modelReady;
+    $("#sum").textContent = `Reading ${raw.length} review${raw.length === 1 ? "" : "s"}…`;
+    reviews = [];
+    for (const r of raw) reviews.push({ ...r, ...(await classify(String(r.text || ""))) });
+    reviews.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    draw();
+  } catch (err) { console.warn(err); $("#sum").textContent = "Could not load reviews. Check the Sheet link in the settings."; }
+}
+function draw() {
+  const c = { pos: 0, neg: 0, mid: 0 }; reviews.forEach(r => c[r.label]++);
+  const t = reviews.length;
+  $("#nPos").textContent = c.pos; $("#nNeg").textContent = c.neg; $("#nMid").textContent = c.mid;
+  $("#bar").innerHTML = t ? ["pos", "mid", "neg"].map(k => `<i style="width:${c[k] / t * 100}%;background:${col[k]}"></i>`).join("") : "";
+  $("#sum").textContent = t ? `${t} review${t > 1 ? "s" : ""} · ${Math.round(c.pos / t * 100)}% positive · ${Math.round(c.neg / t * 100)}% negative` : "No reviews yet.";
+  $("#tabs").innerHTML = [["all", "All"], ["pos", "Positive"], ["neg", "Negative"], ["mid", "Mixed"]]
+    .map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === filter}">${l}</button>`).join("");
+  const rows = reviews.filter(r => filter === "all" || r.label === filter);
+  $("#rows").innerHTML = rows.length ? rows.map(r => {
+    const d = r.at ? new Date(r.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+    const conf = r.score ? ` · ${Math.round(r.score * 100)}% sure` : "";
+    return `<article class="rv"><span class="tag" style="background:${col[r.label]}"></span><div><div class="top"><span class="who">${esc(r.name || "Anonymous")}</span><span class="lab" style="color:${col[r.label]}">${names[r.label]}${conf}</span><span class="when">${esc(d)}</span></div><p>${esc(r.text)}</p></div></article>`;
+  }).join("") : '<p class="note">No reviews here.</p>';
+}
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; filter = b.dataset.k; draw(); });
+$("#refresh").addEventListener("click", refresh);
+route();
+</script>
+</body>
+</html>
